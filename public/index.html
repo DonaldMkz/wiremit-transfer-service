@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#12333b" />
+    <meta name="description" content="Create, view and manage demo USD transfers." />
+    <title>Transfers | Wiremit</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to transfers</a>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Wiremit transfers home">
+        <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="currentColor" />
+          <path
+            d="M10 15h19m-5-5 5 5-5 5M30 25H11m5-5-5 5 5 5"
+            stroke="#022731"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>wiremit<span class="brand-product">Transfers</span></span>
+      </a>
+      <div class="header-meta">
+        <span class="demo-label">Demo workspace</span>
+        <span id="service-status" class="service-status" role="status">Checking service…</span>
+      </div>
+    </header>
+
+    <main id="main" class="page">
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">Wiremit demo</p>
+          <h1 id="page-title">Your <span>transfers</span></h1>
+          <p class="intro-copy">Send to a saved recipient or check a previous transfer.</p>
+        </div>
+        <div class="currency-note">
+          <span class="currency-symbol">$</span>
+          <div><strong>United States Dollar</strong><span>All transfers are in USD</span></div>
+        </div>
+      </section>
+
+      <div id="feedback" class="feedback" role="status" aria-live="polite" hidden>
+        <span id="feedback-text"></span>
+        <button
+          id="dismiss-feedback"
+          class="icon-button"
+          type="button"
+          aria-label="Dismiss message"
+        >
+          ×
+        </button>
+      </div>
+
+      <section class="workspace-bar" aria-label="Choose a customer">
+        <div class="customer-picker">
+          <span id="customer-avatar" class="avatar" aria-hidden="true">W</span>
+          <div>
+            <label for="customer-select">Customer</label
+            ><select id="customer-select" disabled>
+              <option value="">Loading customers…</option>
+            </select>
+          </div>
+        </div>
+        <p>Manage transfers for this customer.</p>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="panel create-panel" aria-labelledby="create-title">
+          <div class="section-heading">
+            <span class="section-icon" aria-hidden="true">↗</span>
+            <h2 id="create-title">New transfer</h2>
+          </div>
+          <p class="section-description">Choose a recipient and enter an amount.</p>
+          <form id="transfer-form">
+            <div class="field">
+              <label for="recipient-select">Send to</label>
+              <select id="recipient-select" required disabled aria-describedby="recipient-hint">
+                <option value="">Choose a recipient</option>
+              </select>
+              <p id="recipient-hint" class="field-hint">
+                Choose from this customer’s saved recipients.
+              </p>
+            </div>
+            <div class="field">
+              <label for="amount">Transfer amount</label>
+              <div class="amount-input">
+                <span aria-hidden="true">$</span
+                ><input
+                  id="amount"
+                  name="amount"
+                  type="number"
+                  min="10"
+                  max="1000"
+                  step="0.01"
+                  inputmode="decimal"
+                  placeholder="100.00"
+                  required
+                  aria-describedby="amount-hint"
+                /><span class="currency-code">USD</span>
+              </div>
+              <p id="amount-hint" class="field-hint">Between $10.00 and $1,000.00.</p>
+            </div>
+            <div class="fee-note">
+              <span class="fee-icon" aria-hidden="true">%</span>
+              <div>
+                <strong>Transfer fee</strong>
+                <p>
+                  3% of your transfer, with a $2.00 minimum.<br />Your total includes the amount and
+                  fee.
+                </p>
+              </div>
+            </div>
+            <p id="create-error" class="inline-error" role="alert" hidden></p>
+            <button id="create-button" class="button button-primary" type="submit" disabled>
+              Create transfer
+            </button>
+            <p class="form-footnote">Demo transfers only. No real money is moved.</p>
+          </form>
+        </section>
+
+        <section class="panel history-panel" aria-labelledby="history-title">
+          <div class="history-heading">
+            <div>
+              <h2 id="history-title">Transfer history</h2>
+              <p id="history-caption" class="section-description">Newest transfers first.</p>
+            </div>
+            <div class="history-actions">
+              <button
+                id="view-history-button"
+                class="button button-quiet"
+                type="button"
+                aria-expanded="false"
+                aria-controls="history-content"
+              >
+                View transfer history
+              </button>
+              <button id="refresh-button" class="button button-quiet" type="button" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >Refresh
+              </button>
+            </div>
+          </div>
+          <div id="history-content" hidden>
+            <div class="history-toolbar">
+              <p id="transfer-count" aria-live="polite"></p>
+              <div class="filter-control">
+                <label for="status-filter">Status</label
+                ><select id="status-filter">
+                  <option value="">All statuses</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="PAID">Paid</option>
+                  <option value="FAILED">Failed</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </div>
+            </div>
+            <div
+              class="table-scroll"
+              role="region"
+              aria-label="Customer transfer history"
+              tabindex="0"
+            >
+              <table id="history-table" aria-busy="false">
+                <caption class="sr-only">
+                  Transfers for the selected customer, newest first
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Recipient</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Total</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Created</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody id="history-body">
+                  <tr>
+                    <td colspan="6" class="empty-cell">
+                      Select View transfer history to load transfers.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="history-footer">
+              <span class="small-lock" aria-hidden="true">◇</span> Fees and totals are calculated by
+              the transfer service.
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer class="page-footer">
+        <span>Wiremit · Engineering practical</span><span>Local demo · USD transfers</span>
+      </footer>
+    </main>
+
+    <dialog id="details-dialog" aria-labelledby="details-title">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">Transfer details</p>
+          <h2 id="details-title">Transfer</h2>
+        </div>
+        <button
+          id="close-details"
+          class="icon-button"
+          type="button"
+          aria-label="Close transfer details"
+        >
+          ×
+        </button>
+      </div>
+      <div class="receipt-recipient">
+        <span id="details-avatar" class="avatar" aria-hidden="true"></span>
+        <div><span class="field-hint">Recipient</span><strong id="details-recipient"></strong></div>
+        <span id="details-status" class="badge"></span>
+      </div>
+      <dl class="receipt">
+        <div>
+          <dt>Transfer amount</dt>
+          <dd id="details-amount"></dd>
+        </div>
+        <div>
+          <dt>Transfer fee</dt>
+          <dd id="details-fee"></dd>
+        </div>
+        <div class="receipt-total">
+          <dt>Total</dt>
+          <dd id="details-total"></dd>
+        </div>
+        <div class="receipt-date">
+          <dt>Created</dt>
+          <dd id="details-date"></dd>
+        </div>
+      </dl>
+      <p class="dialog-footnote">This is a demo record. No real money is moved.</p>
+    </dialog>
+
+    <dialog id="cancel-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description">
+      <div class="dialog-heading"><h2 id="cancel-title">Cancel this transfer?</h2></div>
+      <p id="cancel-description"></p>
+      <p id="cancel-error" class="inline-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="keep-transfer" class="button button-quiet" type="button">Keep transfer</button
+        ><button id="confirm-cancel" class="button button-danger" type="button">
+          Cancel transfer
+        </button>
+      </div>
+    </dialog>
+
+    <template id="transfer-row"
+      ><tr>
+        <td>
+          <button class="recipient-button" type="button">
+            <span class="recipient-name"></span><span class="transfer-id"></span>
+          </button>
+        </td>
+        <td>
+          <span class="transfer-amount money"></span
+          ><span class="transfer-fee cell-secondary"></span>
+        </td>
+        <td class="transfer-total money"></td>
+        <td><span class="transfer-status badge"></span></td>
+        <td><time class="transfer-date"></time></td>
+        <td class="row-action"></td></tr
+    ></template>
+    <noscript
+      ><p class="noscript-note">
+        Please enable JavaScript to use the transfer workspace.
+      </p></noscript
+    >
+  </body>
+</html>

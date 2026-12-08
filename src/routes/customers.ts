@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { getCustomersWithRecipients } from '../services/customers';
 import { getCustomerTransfers } from '../services/transfers';
 import { idSchema } from '../validators/id';
 import { transferStatusSchema } from '../validators/transfer-status';
@@ -9,6 +10,10 @@ export const customersRouter = Router();
 
 const historyQuerySchema = z.strictObject({
   status: transferStatusSchema.optional(),
+});
+
+customersRouter.get('/customers', async (_request, response) => {
+  response.status(200).json(await getCustomersWithRecipients());
 });
 
 customersRouter.get('/customers/:id/transfers', async (request, response) => {

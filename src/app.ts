@@ -1,5 +1,6 @@
 import express from 'express';
 import type { ErrorRequestHandler } from 'express';
+import path from 'node:path';
 
 import { customersRouter } from './routes/customers';
 import { healthRouter } from './routes/health';
@@ -13,6 +14,8 @@ app.use(express.json({ limit: '10kb' }));
 app.use(healthRouter);
 app.use(transfersRouter);
 app.use(customersRouter);
+
+app.use(express.static(path.resolve(__dirname, '../public')));
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Route not found.' });

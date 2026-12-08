@@ -29,6 +29,16 @@ describe('API request errors', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it('serves the browser workspace and its assets without querying the database', async () => {
+    const page = await request(app).get('/');
+    expect(page.status).toBe(200);
+    expect(page.type).toBe('text/html');
+    expect(page.text).toContain('id="transfer-form"');
+    expect((await request(app).get('/app.js')).status).toBe(200);
+    expect((await request(app).get('/styles.css')).status).toBe(200);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it.each(['{"customerId":', 'null', '42'])(
     'rejects malformed or non-object JSON %s before querying the database',
     async (body) => {

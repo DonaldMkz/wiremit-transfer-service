@@ -62,6 +62,24 @@ describe.skipIf(!testDatabaseUrl)('API (PostgreSQL)', () => {
     expect(response.body).toEqual({ status: 'ok' });
   });
 
+  it('lists customer names with only their own saved recipients for the browser', async () => {
+    const response = await request(app).get('/customers');
+
+    expect(response.status).toBe(200);
+    expect(response.body.find((customer: { id: string }) => customer.id === customerId)).toEqual({
+      id: customerId,
+      fullName: 'Test Sender',
+      recipients: [{ id: recipientId, fullName: 'Test Recipient' }],
+    });
+    expect(
+      response.body.find((customer: { id: string }) => customer.id === otherCustomerId),
+    ).toEqual({
+      id: otherCustomerId,
+      fullName: 'Other Sender',
+      recipients: [],
+    });
+  });
+
   it('reflects creation and cancellation in retrieval and filtered history', async () => {
     const created = await request(app)
       .post('/transfers')
