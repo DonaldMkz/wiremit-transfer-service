@@ -10,6 +10,7 @@ const CURRENCY_DECIMAL_PLACES = 2;
 export function calculateFee(amount: Decimal.Value): Decimal {
   let transferAmount: Decimal;
 
+  // Decimal keeps the money calculation exact instead of relying on floating-point maths.
   try {
     transferAmount = new Decimal(amount);
   } catch {
@@ -35,5 +36,6 @@ export function calculateFee(amount: Decimal.Value): Decimal {
     .times(FEE_RATE)
     .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
 
+  // Small transfers still carry the USD 2.00 minimum fee.
   return Decimal.max(percentageFee, MINIMUM_FEE);
 }

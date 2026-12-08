@@ -31,6 +31,7 @@ transfer_data (
     status,
     created_offset
 ) AS (
+    -- Relative dates keep the time-based reporting queries useful whenever the seed runs.
     VALUES
         ('Amina Ndlovu', 'Tariro Moyo', 10.00, 2.00, 12.00, 'PENDING', INTERVAL '2 hours'),
         ('Amina Ndlovu', 'Kelvin Banda', 50.00, 2.00, 52.00, 'PAID', INTERVAL '1 day'),

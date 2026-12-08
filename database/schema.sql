@@ -15,6 +15,7 @@ CREATE TABLE recipients (
     CONSTRAINT recipients_full_name_not_blank CHECK (BTRIM(full_name) <> ''),
     CONSTRAINT recipients_customer_fk
         FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE RESTRICT,
+    -- This pair lets transfers verify that a recipient belongs to the sending customer.
     CONSTRAINT recipients_id_customer_unique UNIQUE (id, customer_id)
 );
 

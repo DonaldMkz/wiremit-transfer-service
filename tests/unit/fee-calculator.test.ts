@@ -18,6 +18,7 @@ describe('calculateFee', () => {
   });
 
   it('applies the minimum fee after rounding', () => {
+    // These amounts sit on either side of the point where the rounded fee exceeds USD 2.00.
     expect(calculateFee('66.83').toFixed(2)).toBe('2.00');
     expect(calculateFee('66.84').toFixed(2)).toBe('2.01');
   });
