@@ -1,0 +1,11 @@
+{
+  "name": "wiremit-transfer-service",
+  "version": "1.0.0",
+  "description": "A simple USD money transfer service for the Wiremit Graduate Trainee Engineering practical.",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {}
+}
