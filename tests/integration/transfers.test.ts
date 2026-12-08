@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
-describe.skipIf(!testDatabaseUrl)('Transfers API (PostgreSQL)', () => {
+describe.skipIf(!testDatabaseUrl)('API (PostgreSQL)', () => {
   const schema = `wiremit_test_${randomUUID().replaceAll('-', '')}`;
   let app: Express;
   let pool: Pool | undefined;
@@ -54,6 +54,63 @@ describe.skipIf(!testDatabaseUrl)('Transfers API (PostgreSQL)', () => {
     );
     recipientId = recipients.rows[0]!.id;
   });
+
+  it('reports a healthy connection to the real test database', async () => {
+    const response = await request(app).get('/health');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok' });
+  });
+
+  it('reflects creation and cancellation in retrieval and filtered history', async () => {
+    const created = await request(app)
+      .post('/transfers')
+      .send({ customerId, recipientId, amount: '100.50' });
+    expect(created.status).toBe(201);
+
+    const pending = await request(app)
+      .get(`/customers/${customerId}/transfers`)
+      .query({ status: 'PENDING' });
+    expect(pending.status).toBe(200);
+    expect(pending.body).toEqual([created.body]);
+
+    const cancelled = await request(app).patch(`/transfers/${created.body.id}/cancel`);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body).toEqual({ ...created.body, status: 'CANCELLED' });
+
+    const retrieved = await request(app).get(`/transfers/${created.body.id}`);
+    expect(retrieved.status).toBe(200);
+    expect(retrieved.body).toEqual(cancelled.body);
+
+    const remaining = await request(app)
+      .get(`/customers/${customerId}/transfers`)
+      .query({ status: 'PENDING' });
+    expect(remaining.status).toBe(200);
+    expect(remaining.body).toEqual([]);
+
+    const history = await request(app)
+      .get(`/customers/${customerId}/transfers`)
+      .query({ status: 'CANCELLED' });
+    expect(history.status).toBe(200);
+    expect(history.body).toEqual([cancelled.body]);
+  });
+
+  it.each([0, 1.5, '9223372036854775808', '1 OR 1=1'])(
+    'rejects invalid recipient ID %s without saving a transfer',
+    async (invalidId) => {
+      const response = await request(app).post('/transfers').send({
+        customerId,
+        recipientId: invalidId,
+        amount: '100.00',
+      });
+
+      expect(response.status).toBe(400);
+      const saved = await pool!.query('SELECT id FROM transfers WHERE customer_id = $1', [
+        customerId,
+      ]);
+      expect(saved.rowCount).toBe(0);
+    },
+  );
 
   it.each([
     ['10.00', '2.00', '12.00'],
