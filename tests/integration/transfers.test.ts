@@ -156,6 +156,164 @@ describe.skipIf(!testDatabaseUrl)('Transfers API (PostgreSQL)', () => {
     expect(response.status).toBe(400);
   });
 
+  describe('GET /customers/:id/transfers', () => {
+    let history: Array<{ id: string; status: string }>;
+
+    beforeEach(async () => {
+      // Insert out of date order, including a tie, so the history order is tested explicitly.
+      const result = await pool!.query<{ id: string; status: string }>(
+        `INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status, created_at)
+         SELECT $1, $2, 100.00, 3.00, 103.00, status, created_at
+         FROM (VALUES
+           ('PENDING', TIMESTAMPTZ '2026-01-01 12:00:00+00'),
+           ('PAID', TIMESTAMPTZ '2026-01-03 12:00:00+00'),
+           ('FAILED', TIMESTAMPTZ '2026-01-02 12:00:00+00'),
+           ('CANCELLED', TIMESTAMPTZ '2026-01-02 12:00:00+00')
+         ) AS fixtures (status, created_at)
+         RETURNING id, status`,
+        [customerId, recipientId],
+      );
+      history = result.rows;
+    });
+
+    it('returns complete transfer details newest first, with IDs breaking timestamp ties', async () => {
+      const response = await request(app).get(`/customers/${customerId}/transfers`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.map((transfer: { id: string }) => transfer.id)).toEqual([
+        history[1]!.id,
+        history[3]!.id,
+        history[2]!.id,
+        history[0]!.id,
+      ]);
+      expect(response.body[0]).toEqual({
+        id: history[1]!.id,
+        customerId,
+        recipientId,
+        amount: '100.00',
+        fee: '3.00',
+        total: '103.00',
+        status: 'PAID',
+        createdAt: '2026-01-03T12:00:00.000Z',
+      });
+    });
+
+    it.each(['PENDING', 'PAID', 'FAILED', 'CANCELLED'])(
+      'filters history by %s status',
+      async (status) => {
+        const response = await request(app)
+          .get(`/customers/${customerId}/transfers`)
+          .query({ status });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toHaveLength(1);
+        expect(response.body[0].id).toBe(
+          history.find((transfer) => transfer.status === status)!.id,
+        );
+        expect(response.body[0].status).toBe(status);
+      },
+    );
+
+    it.each([undefined, 'PENDING'])(
+      'returns an empty array for a customer with no transfers (status %s)',
+      async (status) => {
+        const response = await request(app)
+          .get(`/customers/${otherCustomerId}/transfers`)
+          .query(status ? { status } : {});
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+      },
+    );
+
+    it('returns an empty array when none of the customer transfers match the filter', async () => {
+      await pool!.query("UPDATE transfers SET status = 'PAID' WHERE customer_id = $1", [
+        customerId,
+      ]);
+
+      const response = await request(app)
+        .get(`/customers/${customerId}/transfers`)
+        .query({ status: 'PENDING' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual([]);
+    });
+
+    it('keeps another customer transfers out of both full and filtered history', async () => {
+      const recipient = await pool!.query<{ id: string }>(
+        "INSERT INTO recipients (customer_id, full_name) VALUES ($1, 'Other Recipient') RETURNING id",
+        [otherCustomerId],
+      );
+      const other = await request(app).post('/transfers').send({
+        customerId: otherCustomerId,
+        recipientId: recipient.rows[0]!.id,
+        amount: '50.00',
+      });
+      expect(other.status).toBe(201);
+
+      const full = await request(app).get(`/customers/${customerId}/transfers`);
+      const filtered = await request(app)
+        .get(`/customers/${customerId}/transfers`)
+        .query({ status: 'PENDING' });
+
+      expect(full.status).toBe(200);
+      expect(full.body).toHaveLength(4);
+      expect(
+        full.body.every((transfer: { customerId: string }) => transfer.customerId === customerId),
+      ).toBe(true);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body).toHaveLength(1);
+      expect(filtered.body[0].id).toBe(history[0]!.id);
+    });
+
+    it('returns 404 for a nonexistent customer', async () => {
+      const response = await request(app).get('/customers/8000000000000000000/transfers');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ error: 'Customer not found.' });
+    });
+
+    it.each(['0', '-1', '1.5', 'abc', '1e2', '01', '9223372036854775808', '1 OR 1=1'])(
+      'rejects invalid customer ID %s',
+      async (id) => {
+        const response = await request(app).get(`/customers/${encodeURIComponent(id)}/transfers`);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: 'Customer ID must be a positive integer within the BIGINT range.',
+        });
+      },
+    );
+
+    it.each(['paid', '', 'UNKNOWN', 'PENDING,PAID', "PENDING' OR '1'='1"])(
+      'rejects invalid status %s',
+      async (status) => {
+        const response = await request(app)
+          .get(`/customers/${customerId}/transfers`)
+          .query({ status });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toEqual(expect.any(String));
+      },
+    );
+
+    it('rejects repeated status parameters', async () => {
+      const response = await request(app).get(
+        `/customers/${customerId}/transfers?status=PENDING&status=PAID`,
+      );
+
+      expect(response.status).toBe(400);
+    });
+
+    it('rejects unsupported query parameters', async () => {
+      const response = await request(app)
+        .get(`/customers/${customerId}/transfers`)
+        .query({ unexpected: 'value' });
+
+      expect(response.status).toBe(400);
+    });
+  });
+
   describe('PATCH /transfers/:id/cancel', () => {
     it('cancels a pending transfer and preserves its other details', async () => {
       const created = await request(app)

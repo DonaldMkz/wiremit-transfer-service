@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 
 import { pool } from '../config/database';
 import type { CreateTransferInput } from '../validators/create-transfer';
+import type { TransferStatus } from '../validators/transfer-status';
 import { calculateFee } from './fee-calculator';
 
 export class InvalidTransferError extends Error {}
@@ -13,7 +14,7 @@ interface Transfer {
   amount: string;
   fee: string;
   total: string;
-  status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+  status: TransferStatus;
   createdAt: Date;
 }
 
@@ -76,6 +77,28 @@ export async function getTransfer(id: string): Promise<Transfer | undefined> {
   );
 
   return result.rows[0];
+}
+
+export async function getCustomerTransfers(
+  customerId: string,
+  status?: TransferStatus,
+): Promise<Transfer[] | undefined> {
+  const customer = await pool.query('SELECT id FROM customers WHERE id = $1', [customerId]);
+
+  if (customer.rowCount === 0) {
+    return undefined;
+  }
+
+  const result = await pool.query<Transfer>(
+    `SELECT id, customer_id AS "customerId", recipient_id AS "recipientId",
+            amount, fee, total, status, created_at AS "createdAt"
+     FROM transfers
+     WHERE customer_id = $1 AND ($2::varchar IS NULL OR status = $2)
+     ORDER BY created_at DESC, id DESC`,
+    [customerId, status ?? null],
+  );
+
+  return result.rows;
 }
 
 export async function cancelTransfer(id: string): Promise<CancelTransferResult> {
