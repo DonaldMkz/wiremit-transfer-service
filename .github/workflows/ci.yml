@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wiremit
+          POSTGRES_PASSWORD: wiremit_ci_example
+          POSTGRES_DB: wiremit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wiremit -d wiremit_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      TEST_DATABASE_URL: postgresql://wiremit:wiremit_ci_example@127.0.0.1:5432/wiremit_test
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Check lint rules
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Build application
+        run: npm run build
+
+      - name: Run unit and PostgreSQL integration tests
+        run: npm test
