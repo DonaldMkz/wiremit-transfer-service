@@ -1,6 +1,11 @@
 import { Router } from 'express';
 
-import { createTransfer, getTransfer, InvalidTransferError } from '../services/transfers';
+import {
+  cancelTransfer,
+  createTransfer,
+  getTransfer,
+  InvalidTransferError,
+} from '../services/transfers';
 import { createTransferSchema } from '../validators/create-transfer';
 import { idSchema } from '../validators/id';
 
@@ -24,6 +29,31 @@ transfersRouter.get('/transfers/:id', async (request, response) => {
   }
 
   response.status(200).json(transfer);
+});
+
+transfersRouter.patch('/transfers/:id/cancel', async (request, response) => {
+  const id = idSchema.safeParse(request.params.id);
+
+  if (!id.success) {
+    response
+      .status(400)
+      .json({ error: 'Transfer ID must be a positive integer within the BIGINT range.' });
+    return;
+  }
+
+  const result = await cancelTransfer(id.data);
+
+  if (result.outcome === 'not_found') {
+    response.status(404).json({ error: 'Transfer not found.' });
+    return;
+  }
+
+  if (result.outcome === 'conflict') {
+    response.status(409).json({ error: 'Only pending transfers can be cancelled.' });
+    return;
+  }
+
+  response.status(200).json(result.transfer);
 });
 
 transfersRouter.post('/transfers', async (request, response) => {

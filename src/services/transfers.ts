@@ -17,6 +17,9 @@ interface Transfer {
   createdAt: Date;
 }
 
+type CancelTransferResult =
+  { outcome: 'cancelled'; transfer: Transfer } | { outcome: 'not_found' } | { outcome: 'conflict' };
+
 export async function createTransfer(input: CreateTransferInput): Promise<Transfer> {
   let fee: Decimal;
 
@@ -73,4 +76,26 @@ export async function getTransfer(id: string): Promise<Transfer | undefined> {
   );
 
   return result.rows[0];
+}
+
+export async function cancelTransfer(id: string): Promise<CancelTransferResult> {
+  // PostgreSQL checks the status as part of the update, so only one cancellation can succeed.
+  const result = await pool.query<Transfer>(
+    `UPDATE transfers
+     SET status = 'CANCELLED'
+     WHERE id = $1 AND status = 'PENDING'
+     RETURNING id, customer_id AS "customerId", recipient_id AS "recipientId",
+               amount, fee, total, status, created_at AS "createdAt"`,
+    [id],
+  );
+
+  const transfer = result.rows[0];
+
+  if (transfer) {
+    return { outcome: 'cancelled', transfer };
+  }
+
+  // A failed update can mean either a missing transfer or a status that cannot be cancelled.
+  const existing = await getTransfer(id);
+  return { outcome: existing ? 'conflict' : 'not_found' };
 }

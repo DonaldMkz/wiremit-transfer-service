@@ -156,6 +156,92 @@ describe.skipIf(!testDatabaseUrl)('Transfers API (PostgreSQL)', () => {
     expect(response.status).toBe(400);
   });
 
+  describe('PATCH /transfers/:id/cancel', () => {
+    it('cancels a pending transfer and preserves its other details', async () => {
+      const created = await request(app)
+        .post('/transfers')
+        .send({ customerId, recipientId, amount: '100.50' });
+      expect(created.status).toBe(201);
+
+      const response = await request(app).patch(`/transfers/${created.body.id}/cancel`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ ...created.body, status: 'CANCELLED' });
+      const saved = await request(app).get(`/transfers/${created.body.id}`);
+      expect(saved.status).toBe(200);
+      expect(saved.body).toEqual(response.body);
+    });
+
+    it.each(['PAID', 'FAILED', 'CANCELLED'])(
+      'rejects cancellation of a %s transfer without changing it',
+      async (status) => {
+        const created = await request(app)
+          .post('/transfers')
+          .send({ customerId, recipientId, amount: '50.00' });
+        expect(created.status).toBe(201);
+        await pool!.query('UPDATE transfers SET status = $1 WHERE id = $2', [
+          status,
+          created.body.id,
+        ]);
+
+        const response = await request(app).patch(`/transfers/${created.body.id}/cancel`);
+
+        expect(response.status).toBe(409);
+        expect(response.body).toEqual({ error: 'Only pending transfers can be cancelled.' });
+        const saved = await request(app).get(`/transfers/${created.body.id}`);
+        expect(saved.body).toEqual({ ...created.body, status });
+      },
+    );
+
+    it('returns 409 when the same transfer is cancelled twice', async () => {
+      const created = await request(app)
+        .post('/transfers')
+        .send({ customerId, recipientId, amount: '10.00' });
+      expect(created.status).toBe(201);
+
+      const first = await request(app).patch(`/transfers/${created.body.id}/cancel`);
+      const second = await request(app).patch(`/transfers/${created.body.id}/cancel`);
+
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(409);
+    });
+
+    it('allows only one of two concurrent cancellation requests to succeed', async () => {
+      const created = await request(app)
+        .post('/transfers')
+        .send({ customerId, recipientId, amount: '100.00' });
+      expect(created.status).toBe(201);
+
+      const responses = await Promise.all([
+        request(app).patch(`/transfers/${created.body.id}/cancel`),
+        request(app).patch(`/transfers/${created.body.id}/cancel`),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+      const saved = await request(app).get(`/transfers/${created.body.id}`);
+      expect(saved.body).toEqual({ ...created.body, status: 'CANCELLED' });
+    });
+
+    it('returns 404 for a valid ID with no matching transfer', async () => {
+      const response = await request(app).patch('/transfers/8000000000000000000/cancel');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ error: 'Transfer not found.' });
+    });
+
+    it.each(['0', '-1', '1.5', 'abc', '1e2', '01', '9223372036854775808', '1 OR 1=1'])(
+      'rejects invalid transfer ID %s',
+      async (id) => {
+        const response = await request(app).patch(`/transfers/${encodeURIComponent(id)}/cancel`);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: 'Transfer ID must be a positive integer within the BIGINT range.',
+        });
+      },
+    );
+  });
+
   describe('GET /transfers/:id', () => {
     it('returns the same transfer details that were saved during creation', async () => {
       const created = await request(app)
