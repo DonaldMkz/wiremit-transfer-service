@@ -13,7 +13,7 @@ interface Transfer {
   amount: string;
   fee: string;
   total: string;
-  status: 'PENDING';
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
   createdAt: Date;
 }
 
@@ -61,4 +61,16 @@ export async function createTransfer(input: CreateTransferInput): Promise<Transf
   }
 
   return transfer;
+}
+
+export async function getTransfer(id: string): Promise<Transfer | undefined> {
+  const result = await pool.query<Transfer>(
+    `SELECT id, customer_id AS "customerId", recipient_id AS "recipientId",
+            amount, fee, total, status, created_at AS "createdAt"
+     FROM transfers
+     WHERE id = $1`,
+    [id],
+  );
+
+  return result.rows[0];
 }

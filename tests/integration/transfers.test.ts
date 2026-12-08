@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
-describe.skipIf(!testDatabaseUrl)('POST /transfers (PostgreSQL)', () => {
+describe.skipIf(!testDatabaseUrl)('Transfers API (PostgreSQL)', () => {
   const schema = `wiremit_test_${randomUUID().replaceAll('-', '')}`;
   let app: Express;
   let pool: Pool | undefined;
@@ -154,5 +154,80 @@ describe.skipIf(!testDatabaseUrl)('POST /transfers (PostgreSQL)', () => {
       .post('/transfers')
       .send({ customerId, recipientId, amount: 100, fee: 0, status: 'PAID' });
     expect(response.status).toBe(400);
+  });
+
+  describe('GET /transfers/:id', () => {
+    it('returns the same transfer details that were saved during creation', async () => {
+      const created = await request(app)
+        .post('/transfers')
+        .send({ customerId, recipientId, amount: '100.50' });
+      expect(created.status).toBe(201);
+
+      const response = await request(app).get(`/transfers/${created.body.id}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual(created.body);
+    });
+
+    it('returns 404 for a valid ID with no matching transfer', async () => {
+      const response = await request(app).get('/transfers/8000000000000000000');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ error: 'Transfer not found.' });
+    });
+
+    it.each(['0', '-1', '1.5', 'abc', '1e2', '01', '9223372036854775808', '1 OR 1=1'])(
+      'rejects invalid transfer ID %s',
+      async (id) => {
+        const response = await request(app).get(`/transfers/${encodeURIComponent(id)}`);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: 'Transfer ID must be a positive integer within the BIGINT range.',
+        });
+      },
+    );
+
+    it.each(['PENDING', 'PAID', 'FAILED', 'CANCELLED'])(
+      'retrieves a transfer with %s status',
+      async (status) => {
+        const created = await request(app)
+          .post('/transfers')
+          .send({ customerId, recipientId, amount: '50.00' });
+        expect(created.status).toBe(201);
+        await pool!.query('UPDATE transfers SET status = $1 WHERE id = $2', [
+          status,
+          created.body.id,
+        ]);
+
+        const response = await request(app).get(`/transfers/${created.body.id}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body.status).toBe(status);
+      },
+    );
+
+    it.each(['9007199254740993', '9223372036854775807'])(
+      'preserves large transfer ID %s without rounding',
+      async (id) => {
+        const created = await request(app)
+          .post('/transfers')
+          .send({ customerId, recipientId, amount: '10.00' });
+        expect(created.status).toBe(201);
+        // Explicit fixture IDs let us test BIGINT boundaries without advancing the sequence.
+        await pool!.query(
+          `INSERT INTO transfers (id, customer_id, recipient_id, amount, fee, total, status, created_at)
+           OVERRIDING SYSTEM VALUE
+           SELECT $1, customer_id, recipient_id, amount, fee, total, status, created_at
+           FROM transfers WHERE id = $2`,
+          [id, created.body.id],
+        );
+
+        const response = await request(app).get(`/transfers/${id}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ ...created.body, id });
+      },
+    );
   });
 });
