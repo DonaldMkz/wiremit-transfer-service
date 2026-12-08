@@ -1,0 +1,64 @@
+import Decimal from 'decimal.js';
+
+import { pool } from '../config/database';
+import type { CreateTransferInput } from '../validators/create-transfer';
+import { calculateFee } from './fee-calculator';
+
+export class InvalidTransferError extends Error {}
+
+interface Transfer {
+  id: string;
+  customerId: string;
+  recipientId: string;
+  amount: string;
+  fee: string;
+  total: string;
+  status: 'PENDING';
+  createdAt: Date;
+}
+
+export async function createTransfer(input: CreateTransferInput): Promise<Transfer> {
+  let fee: Decimal;
+
+  try {
+    fee = calculateFee(input.amount);
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) {
+      throw new InvalidTransferError(error.message);
+    }
+    throw error;
+  }
+
+  const customer = await pool.query('SELECT id FROM customers WHERE id = $1', [input.customerId]);
+
+  if (customer.rowCount === 0) {
+    throw new InvalidTransferError('Customer does not exist.');
+  }
+
+  const amount = new Decimal(input.amount);
+
+  // Check ownership in the insert itself, so a separate check cannot become stale.
+  const result = await pool.query<Transfer>(
+    `INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status)
+     SELECT customer_id, id, $3, $4, $5, 'PENDING'
+     FROM recipients
+     WHERE id = $2 AND customer_id = $1
+     RETURNING id, customer_id AS "customerId", recipient_id AS "recipientId",
+               amount, fee, total, status, created_at AS "createdAt"`,
+    [
+      input.customerId,
+      input.recipientId,
+      amount.toFixed(2),
+      fee.toFixed(2),
+      amount.plus(fee).toFixed(2),
+    ],
+  );
+
+  const transfer = result.rows[0];
+
+  if (!transfer) {
+    throw new InvalidTransferError('Recipient does not exist or does not belong to this customer.');
+  }
+
+  return transfer;
+}
